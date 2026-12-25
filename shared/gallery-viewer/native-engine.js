@@ -417,7 +417,8 @@ g.HexElectronicAnimation={parse,still,frameAt,paint,angleAtFrame,Player};
   function layoutStlArt(){STL_ART_SLOTS.splice(0,STL_ART_SLOTS.length,...window.GeneratorCore.arrange(GEN_PROJECT).slots);}
 
   function plaqueTex(w) {
-    const c = cv(512, 256), g = c.getContext("2d");
+    const c = cv(MOBILE_GALLERY?256:512, MOBILE_GALLERY?128:256), g = c.getContext("2d");
+    if(MOBILE_GALLERY)g.scale(.5,.5);
     g.fillStyle = "#f7f4ee"; g.fillRect(0, 0, 512, 256);
     g.fillStyle = "#1c1812"; g.font = "600 46px 'Cormorant Garamond','Microsoft JhengHei',serif";
     g.fillText(fit(g, w.title, 460), 28, 78);
@@ -426,6 +427,7 @@ g.HexElectronicAnimation={parse,still,frameAt,paint,angleAtFrame,Player};
     g.fillStyle = "#8a7d68"; g.font = "26px 'Jost','Microsoft JhengHei',sans-serif";
     g.fillText(fit(g, w.year, 460), 28, 196);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISO;
+    if(MOBILE_GALLERY){t.generateMipmaps=false;t.minFilter=THREE.LinearFilter;}
     return t;
   }
   function fit(g, s, maxW) { s = String(s || ""); while (s.length > 1 && g.measureText(s).width > maxW) s = s.slice(0, -2) + "…"; return s; }
@@ -470,7 +472,7 @@ g.HexElectronicAnimation={parse,still,frameAt,paint,angleAtFrame,Player};
   });
   function imgTex(img) {
     let src = img;
-    const max = MOBILE_GALLERY ? 512 : TOUCH ? 1024 : 2048, s = Math.min(1, max / Math.max(img.width, img.height));
+    const max = MOBILE_GALLERY ? 384 : TOUCH ? 1024 : 2048, s = Math.min(1, max / Math.max(img.width, img.height));
     if (s < 1) { const c = cv(Math.round(img.width * s), Math.round(img.height * s)); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); src = c; }
     const t = new THREE.Texture(src); t.needsUpdate = true; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISO;
     t.generateMipmaps = !MOBILE_GALLERY; t.minFilter = MOBILE_GALLERY?THREE.LinearFilter:THREE.LinearMipmapLinearFilter;
@@ -493,26 +495,49 @@ g.HexElectronicAnimation={parse,still,frameAt,paint,angleAtFrame,Player};
     if (a.blobUrl && a.blobUrl !== blobUrl) URL.revokeObjectURL(a.blobUrl);
     a.placeholder = false; a.blob = null;
     a.blobUrl = blobUrl || null;
-    buildArt(a);
+    if(a.progressivePending&&a.group){
+      a.progressivePending=false;
+      if(a.work.electronicId)electronicPaint(a,img);
+      else {a.mat.map=a.tex;a.mat.emissiveMap=a.tex;a.mat.needsUpdate=true;}
+    }else buildArt(a);
     return true;
   }
   async function loadArtworks(msg) {
     for (let i = 0; i < WORKS.length; i++) {
-      const w = WORKS[i], a = { work: w, idx: i, slot: slotOf(i) };
+      const w = WORKS[i], a = {work:w,idx:i,slot:slotOf(i)};
       artworks.push(a);
     }
-    let done = 0;
+    let done=0, background=false, disposed=false;
     const loadOne=async (a,i)=>{
-      const blob = null; // Exported seed always wins over browser cache.
-      let ok = false;
-      if (blob) { const u = URL.createObjectURL(blob); ok = await setArtImage(a, u, u); if (ok) a.blob = blob; }
-      if (!ok && EMBED[a.work.id]) ok = await setArtImage(a, EMBED[a.work.id]);
-      if (!ok) { const c = placeholder(a.work, i); await setArtImage(a, c.toDataURL("image/jpeg", 0.85)); a.placeholder = true; }
-      msg(`載入作品 ${++done} / ${WORKS.length}`);
+      try{
+        let ok=false;
+        if(EMBED[a.work.id])ok=await setArtImage(a,EMBED[a.work.id]);
+        if(!ok){const c=placeholder(a.work,i);await setArtImage(a,c.toDataURL("image/jpeg",.85));a.placeholder=true;}
+      }catch(error){console.warn('作品讀取失敗',a.work.id,error);if(!a.group)throw error;}
+      finally{a.tourPending=false;a.progressivePending=false;done++;window.GalleryArtProgress={loaded:done,total:WORKS.length};if(!background)msg(`載入作品 ${done} / ${WORKS.length}`);}
     };
+    if(MOBILE_GALLERY){
+      // Fixed-size placeholders preserve the original wall layout while textures stream.
+      const blank=cv(8,8),g=blank.getContext('2d');g.fillStyle='#d8d5cc';g.fillRect(0,0,8,8);
+      for(let i=0;i<artworks.length;i++){
+        const a=artworks[i];a.aspect=Number(a.work.aspect)||.8;a.placeholder=true;a.tourPending=true;a.progressivePending=true;
+        a.tex=new THREE.CanvasTexture(blank);a.tex.colorSpace=THREE.SRGBColorSpace;a.tex.generateMipmaps=false;a.tex.minFilter=THREE.LinearFilter;
+        buildArt(a);if(i%24===23){msg(`準備展牆 ${i+1} / ${artworks.length}`);await new Promise(resolve=>setTimeout(resolve,0));}
+      }
+      const distance=a=>a.center.distanceToSquared(camera.position);
+      const pending=artworks.slice().sort((a,b)=>distance(a)-distance(b));
+      const first=pending.splice(0,Math.min(12,pending.length));
+      let cursor=0;
+      const initial=async()=>{while(cursor<first.length){const a=first[cursor++];await loadOne(a,a.idx);}};
+      await Promise.all(Array.from({length:Math.min(3,first.length)},initial));
+      background=true;window.addEventListener('pagehide',()=>{disposed=true;},{once:true});
+      const worker=async()=>{while(pending.length&&!disposed){pending.sort((a,b)=>distance(a)-distance(b));const a=pending.shift();await loadOne(a,a.idx);await new Promise(resolve=>setTimeout(resolve,35));}};
+      setTimeout(()=>{for(let i=0;i<2;i++)worker().catch(error=>console.warn('背景畫作載入',error));},250);
+      return;
+    }
     let cursor=0;
-    const worker=async()=>{while(cursor<artworks.length){const i=cursor++;await loadOne(artworks[i],i);if(MOBILE_GALLERY)await new Promise(resolve=>setTimeout(resolve,0));}};
-    await Promise.all(Array.from({length:Math.min(artworks.length,MOBILE_GALLERY?2:8)},worker));
+    const worker=async()=>{while(cursor<artworks.length){const i=cursor++;await loadOne(artworks[i],i);}};
+    await Promise.all(Array.from({length:Math.min(artworks.length,8)},worker));
   }
 
   /* ================= 燈光 ================= */
@@ -1518,7 +1543,8 @@ g.HexElectronicAnimation={parse,still,frameAt,paint,angleAtFrame,Player};
     if (FLY.order === "step") { FLY.seqIdx = ((FLY.seqIdx + dir) % N + N) % N; return artworks[FLY.seqIdx]; }
     if (dir < 0 && FLY.hist.length >= 2) { FLY.hist.pop(); return artworks[FLY.hist[FLY.hist.length - 1]]; }
     if (!FLY.bag.length) {
-      FLY.bag = artworks.map((a) => a.idx);
+      FLY.bag = artworks.filter(a=>!a.tourPending).map(a=>a.idx);
+      if(!FLY.bag.length)FLY.bag=artworks.map(a=>a.idx);
       for (let i = FLY.bag.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [FLY.bag[i], FLY.bag[j]] = [FLY.bag[j], FLY.bag[i]]; }
       if (FLY.bag[FLY.bag.length - 1] === FLY.last && FLY.bag.length > 1) FLY.bag.unshift(FLY.bag.pop());
     }
@@ -3319,7 +3345,7 @@ g.HexElectronicAnimation={parse,still,frameAt,paint,angleAtFrame,Player};
   let electronicActive=new Set(),electronicSelectAt=0;
   function updateElectronicVideos(){
     const now=performance.now();if(now-electronicSelectAt>200){electronicSelectAt=now;const forward=new V3();camera.getWorldDirection(forward);
-      const candidates=artworks.filter(a=>a.work.electronicId&&a.work.animation&&a.center&&a.mat).map(a=>{const dir=a.center.clone().sub(camera.position),d=dir.length();return {a,d,visible:d<12&&dir.normalize().dot(forward)>.55};}).filter(x=>x.visible).sort((a,b)=>a.d-b.d).slice(0,MOBILE_GALLERY?1:3);
+      const candidates=artworks.filter(a=>a.work.electronicId&&a.work.animation&&a.center&&a.mat&&!a.tourPending).map(a=>{const dir=a.center.clone().sub(camera.position),d=dir.length();return {a,d,visible:d<12&&dir.normalize().dot(forward)>.55};}).filter(x=>x.visible).sort((a,b)=>a.d-b.d).slice(0,MOBILE_GALLERY?1:3);
       electronicActive=new Set(document.hidden||!exploring?[]:candidates.map(x=>x.a));
       for(const a of artworks){if(!a.work.electronicId)continue;if(electronicActive.has(a)){a.eInactiveAt=0;if(!a.ePlayer&&!a.eAnimationFailed){a.ePlayer=new HexElectronicAnimation.Player(electronicURL(a.work.animation),img=>electronicPaint(a,img),e=>{a.eAnimationFailed=true;console.warn('電子藝術動畫播放失敗',a.work.id,e);const s=$('electronic-display-status');if(s)s.textContent='動畫讀取失敗，暫時顯示透明封面；重新整理可重試。';});}}else if(a.ePlayer){a.eInactiveAt=a.eInactiveAt||now;if(now-a.eInactiveAt>1500){a.ePlayer.destroy();a.ePlayer=null;}}}
     }
@@ -3334,7 +3360,7 @@ g.HexElectronicAnimation={parse,still,frameAt,paint,angleAtFrame,Player};
       const target=a.center.clone(),dir=target.clone().sub(camera.position),distance=dir.length();
       const forward=new THREE.Vector3();camera.getWorldDirection(forward);
       return {a,distance,visible:distance<12&&dir.normalize().dot(forward)>.55};
-    }).filter(x=>x.visible).sort((a,b)=>a.distance-b.distance).slice(0,3);
+    }).filter(x=>x.visible).sort((a,b)=>a.distance-b.distance).slice(0,MOBILE_GALLERY?1:3);
     const active=new Set(candidates.map(x=>x.a));
     for(const a of artworks){if(!a.work?.video||a.work.electronicId)continue;
       if(document.hidden||!exploring||!active.has(a)){a.eVideo?.pause();continue;}
@@ -3349,6 +3375,7 @@ g.HexElectronicAnimation={parse,still,frameAt,paint,angleAtFrame,Player};
   document.addEventListener('visibilitychange',()=>{if(document.hidden)for(const a of artworks)a.eVideo?.pause();});
 
   const clock = new THREE.Clock();
+  let mobileLightElapsed=0;
   function loop() {
     requestAnimationFrame(loop);
     const dt = Math.min(0.05, clock.getDelta());
@@ -3362,7 +3389,8 @@ g.HexElectronicAnimation={parse,still,frameAt,paint,angleAtFrame,Player};
     else if (PUP.on && AUTO.on && exploring && !editing) autoTick(dt);
     else if (exploring && !editing) movePlayer(dt);
     else if (!exploring) { yaw += dt * 0.05; camera.position.set(STL_START.x,1.9,STL_START.z); camera.rotation.set(0.32, yaw, 0); }
-    aimTick(dt); uiTick(); pupTick(dt); snowTick(dt); artLightTick(dt);
+    aimTick(dt); uiTick(); pupTick(dt); snowTick(dt);
+    if(MOBILE_GALLERY){mobileLightElapsed+=dt;if(mobileLightElapsed>=.1){artLightTick(mobileLightElapsed);mobileLightElapsed=0;}}else artLightTick(dt);
     floorLabel();
     updateElectronicVideos();
     renderer.render(scene, camera);

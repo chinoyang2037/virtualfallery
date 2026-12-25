@@ -397,13 +397,16 @@ window.GALLERY_SHARE = {"cover":"assets/0dfc7d222b3a619b5472.webp","layout":[],"
   const idbDel = (k) => idb("readwrite", (s) => s.delete(k));
 
   /* ---------------- three 基本 ---------------- */
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: false });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+  const renderer = new THREE.WebGLRenderer({ antialias: !TOUCH, powerPreference: "high-performance", preserveDrawingBuffer: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, TOUCH ? 0.9 : 1.25));
   renderer.setSize(innerWidth, innerHeight);
   let vgQuality = 'standard';
+  const vgFast = () => TOUCH && vgQuality !== 'high';
   const vgApplyQuality = () => {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, vgQuality === 'high' ? (TOUCH ? 1.5 : 2) : 1.25));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, vgQuality === 'high' ? (TOUCH ? 1.5 : 2) : (TOUCH ? 0.9 : 1.25)));
     renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = !vgFast();
+    renderer.shadowMap.needsUpdate = !vgFast();
   };
   const vgSelect = document.createElement('select');
   vgSelect.id = 'vg-quality'; vgSelect.setAttribute('aria-label', '渲染畫質');
@@ -416,7 +419,7 @@ window.GALLERY_SHARE = {"cover":"assets/0dfc7d222b3a619b5472.webp","layout":[],"
   vgApplyQuality();
 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !vgFast();
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   document.body.prepend(renderer.domElement);
@@ -1222,7 +1225,9 @@ window.GALLERY_SHARE = {"cover":"assets/0dfc7d222b3a619b5472.webp","layout":[],"
     const floor=camera.position.y>F2+.7?F2:0;
     const near=roomSpots.filter(L=>L.userData.floor===floor).sort((a,b)=>a.position.distanceToSquared(camera.position)-b.position.distanceToSquared(camera.position));
     roomSpots.forEach(L=>L.visible=false);
-    near.slice(0,16).forEach(L=>L.visible=roomSpotPrefs.level>0);
+    near.slice(0,vgFast()?6:16).forEach(L=>L.visible=roomSpotPrefs.level>0);
+    const activeLamps=new Set(vgFast()?lamps.slice().sort((a,b)=>a.position.distanceToSquared(camera.position)-b.position.distanceToSquared(camera.position)).slice(0,6):lamps);
+    lamps.forEach(L=>{L.visible=activeLamps.has(L);});
   }
   const pictureLights=[];
   let pictureMode="auto", pictureStart=null, pictureBlackout=false;
@@ -1232,8 +1237,9 @@ window.GALLERY_SHARE = {"cover":"assets/0dfc7d222b3a619b5472.webp","layout":[],"
     const opening=pictureStart===null || now-pictureStart<2000;
     const blackout=pictureMode==="auto" && !opening && !pictureBlackout;
     if(blackout)pictureBlackout=true;
+    const activePictures=vgFast()?new Set(pictureLights.filter(Boolean).sort((a,b)=>a.position.distanceToSquared(camera.position)-b.position.distanceToSquared(camera.position)).slice(0,4)):null;
     pictureLights.forEach((L,i)=>{
-      if(!L)return;const a=artworks[i];
+      if(!L)return;const a=artworks[i]; L.visible=!activePictures||activePictures.has(L);
       let on=pictureMode==="all" || opening;
       if(pictureMode==="auto" && !opening){
         const dx=camera.position.x-a.center.x,dz=camera.position.z-a.center.z;
@@ -1714,7 +1720,7 @@ window.GALLERY_SHARE = {"cover":"assets/0dfc7d222b3a619b5472.webp","layout":[],"
   const SNOW_NAME = ["關", "小雪", "大雪"];
   const streetBase = new THREE.Color(), snowWhite = new THREE.Color(0xe8edf2);
   function buildSnow() {
-    const N = TOUCH ? 7000 : 15000, nTop = Math.round(N * 0.2);
+    const N = TOUCH ? (vgFast()?2500:7000) : 15000, nTop = Math.round(N * 0.2);
     const a = R_DOME, h = 3.6, Rs = (a * a + h * h) / (2 * h), yc = DOME_Y + h - Rs, TOP = 26;
     const pos = new Float32Array(N * 3), seed = new Float32Array(N * 4);
     for (let i = 0; i < N; i++) {
@@ -3543,9 +3549,10 @@ window.GALLERY_SHARE = {"cover":"assets/0dfc7d222b3a619b5472.webp","layout":[],"
     flushStatic();
   }
   const clock = new THREE.Clock();
+  let lastLightTick=0;
   function loop() {
     requestAnimationFrame(loop);
-    const dt = planOpen ? 0 : Math.min(0.05, clock.getDelta());
+    const dt = planOpen ? 0 : Math.min(vgFast()?0.08:0.05, clock.getDelta());
     if (!planOpen) {
     if (mover) moverTick(dt);
     else if (TOUR.on) tourTick(dt);
@@ -3558,8 +3565,8 @@ window.GALLERY_SHARE = {"cover":"assets/0dfc7d222b3a619b5472.webp","layout":[],"
     }
     aimTick(dt); uiTick(); pupTick(dt); snowTick(dt);
     floorLabel();
-    pictureLightTick();
-    roomSpotTick();
+    const lightNow=performance.now();
+    if(!vgFast()||!FLY.on||lightNow-lastLightTick>120){lastLightTick=lightNow;pictureLightTick();roomSpotTick();}
     renderer.render(scene, camera);
   }
   (async function start() {

@@ -858,17 +858,35 @@
     const img = await texLoader(src);
     if (!img) return false;
     if (a.tex) a.tex.dispose();
-    a.tex = imgTex(img); a.aspect = img.width / img.height; a.src = src;
+    const aspect=a.fastUpdating&&src.startsWith("data:")&&a.fastAspect?a.fastAspect:img.width/img.height; const same=a.fastUpdating&&a.group&&Math.abs(a.aspect-aspect)<.006; a.tex = imgTex(img); a.aspect = aspect; a.src = src;
     if (a.blobUrl && a.blobUrl !== blobUrl) URL.revokeObjectURL(a.blobUrl);
     a.placeholder = false; a.blob = null;
     a.blobUrl = blobUrl || null;
-    buildArt(a);
+    if(same){a.mat.map=a.tex;a.mat.emissiveMap=a.tex;a.mat.needsUpdate=true;}else buildArt(a);
     return true;
   }
   async function loadArtworks(msg) {
     for (let i = 0; i < 56; i++) {
       const w = WORKS[i], a = { work: w, idx: i, slot: slotOf(i) };
       artworks.push(a);
+    }
+    const fastURL=new URLSearchParams(location.search).get('tourPreview');
+    let fast=null;
+    if(fastURL&&new URLSearchParams(location.search).get('autofly')==='1')try{const u=new URL(fastURL,location.href);if(u.origin===location.origin&&/\/shared\/hummingbird\/fast-previews\/[a-z0-9-]+\.json$/.test(u.pathname))fast=await (await import(new URL('../fast-art.js?v=5',u).href)).openFast();}catch(e){console.warn('快速預覽不可用',e);}
+    if(fast){
+      const blank=cv(8,8),g=blank.getContext('2d');g.fillStyle='#d8d5cc';g.fillRect(0,0,8,8);
+      for(const a of artworks){const meta=fast.get(EMBED[a.work.id]);a.fastAspect=meta?.[0]||.8;a.aspect=a.fastAspect;a.tourPending=true;a.placeholder=true;a.tex=new THREE.CanvasTexture(blank);a.tex.colorSpace=THREE.SRGBColorSpace;buildArt(a);}
+      const original=async a=>{
+        const src=EMBED[a.work.id],blob=SHARE?null:await idbGet(a.work.id);let ok=false;a.fastUpdating=true;
+        try{if(blob){const u=URL.createObjectURL(blob);ok=await setArtImage(a,u,u);if(ok)a.blob=blob;else URL.revokeObjectURL(u);}
+        if(!ok&&src)ok=await setArtImage(a,src);
+        if(!ok&&!a.fastHasPreview){const c=placeholder(a.work,a.idx);await setArtImage(a,c.toDataURL('image/jpeg',.85));a.placeholder=true;}
+        return ok;}finally{a.fastUpdating=false;}
+      };
+      await fast.stream({items:artworks,distance:a=>a.center.distanceToSquared(camera.position),
+        preview:async a=>{const src=EMBED[a.work.id],meta=fast.get(src);if(meta){a.fastUpdating=true;try{if(await setArtImage(a,meta[1])){a.src=src;a.fastHasPreview=true;return true;}}finally{a.fastUpdating=false;}}await original(a);return false;},
+        upgrade:original,progress:(n,total)=>msg('快速預覽 '+n+' / '+total)});
+      return;
     }
     let done = 0;
     await Promise.all(artworks.map(async (a, i) => {
@@ -2082,7 +2100,7 @@
     if (FLY.order === "step") { FLY.seqIdx = ((FLY.seqIdx + dir) % N + N) % N; return artworks[FLY.seqIdx]; }
     if (dir < 0 && FLY.hist.length >= 2) { FLY.hist.pop(); return artworks[FLY.hist[FLY.hist.length - 1]]; }
     if (!FLY.bag.length) {
-      FLY.bag = artworks.map((a) => a.idx);
+      FLY.bag = artworks.filter(a=>!a.tourPending).map(a=>a.idx); if(!FLY.bag.length)FLY.bag=artworks.map(a=>a.idx);
       for (let i = FLY.bag.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [FLY.bag[i], FLY.bag[j]] = [FLY.bag[j], FLY.bag[i]]; }
       if (FLY.bag[FLY.bag.length - 1] === FLY.last && FLY.bag.length > 1) FLY.bag.unshift(FLY.bag.pop());
     }

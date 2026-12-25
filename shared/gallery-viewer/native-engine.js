@@ -465,7 +465,7 @@ g.HexElectronicAnimation={parse,still,frameAt,paint,angleAtFrame,Player};
     const img = new Image();let complete=false;
     const finish=value=>{if(complete)return;complete=true;clearTimeout(timer);img.onload=img.onerror=null;res(value);};
     const timer=setTimeout(()=>{finish(null);img.src='';},15000);
-    if(MOBILE_GALLERY)try{const u=new URL(src,document.baseURI),name=MOBILE_IMAGES[u.pathname.split('/').pop()];if(name&&u.pathname.includes('/pool/')){u.pathname=u.pathname.replace(/\/pool\/.*$/,'/pool/mobile/'+name);u.search='';src=u.href;}}catch{}
+    if(MOBILE_GALLERY&&!new URLSearchParams(location.search).has("tourPreview"))try{const u=new URL(src,document.baseURI),name=MOBILE_IMAGES[u.pathname.split('/').pop()];if(name&&u.pathname.includes('/pool/')){u.pathname=u.pathname.replace(/\/pool\/.*$/,'/pool/mobile/'+name);u.search='';src=u.href;}}catch{}
     if(/pool\/electronic\/hexwall-60\//.test(src))img.crossOrigin='anonymous';
     img.decoding='async';img.onload = () => finish(img); img.onerror = () => finish(null);
     img.src = src;
@@ -516,6 +516,22 @@ g.HexElectronicAnimation={parse,still,frameAt,paint,angleAtFrame,Player};
       }catch(error){console.warn('作品讀取失敗',a.work.id,error);if(!a.group)throw error;}
       finally{a.tourPending=false;a.progressivePending=false;done++;window.GalleryArtProgress={loaded:done,total:WORKS.length};if(!background)msg(`載入作品 ${done} / ${WORKS.length}`);}
     };
+    const fastURL=new URLSearchParams(location.search).get('tourPreview');
+    let fast=null;
+    if(fastURL&&new URLSearchParams(location.search).get('autofly')==='1')try{const u=new URL(fastURL,location.href);if(u.origin===location.origin&&/\/shared\/hummingbird\/fast-previews\/[a-z0-9-]+\.json$/.test(u.pathname))fast=await (await import(new URL('../fast-art.js?v=5',u).href)).openFast();}catch(e){console.warn('快速預覽不可用',e);}
+    if(fast){
+      const blank=cv(8,8),g=blank.getContext('2d');g.fillStyle='#d8d5cc';g.fillRect(0,0,8,8);
+      for(let i=0;i<artworks.length;i++){
+        const a=artworks[i],meta=fast.get(EMBED[a.work.id]);a.aspect=Number(a.work.aspect)||meta?.[0]||.8;a.placeholder=true;a.tourPending=true;a.progressivePending=true;
+        a.tex=new THREE.CanvasTexture(blank);a.tex.colorSpace=THREE.SRGBColorSpace;a.tex.generateMipmaps=false;a.tex.minFilter=THREE.LinearFilter;buildArt(a);
+        if(i%24===23){msg('準備展牆 '+(i+1)+' / '+artworks.length);await new Promise(resolve=>setTimeout(resolve,0));}
+      }
+      const full=async a=>{const src=EMBED[a.work.id];if(!src)return false;a.progressivePending=true;try{return await setArtImage(a,src);}finally{a.progressivePending=false;}};
+      await fast.stream({items:artworks,distance:a=>a.center.distanceToSquared(camera.position),
+        preview:async a=>{const src=EMBED[a.work.id],meta=fast.get(src);if(meta){a.progressivePending=true;try{const ok=await setArtImage(a,meta[1]);if(ok){a.src=src;return true;}}finally{a.progressivePending=false;}}await full(a);return false;},
+        upgrade:full,progress:(n,total)=>msg('快速預覽 '+n+' / '+total)});
+      return;
+    }
     if(MOBILE_GALLERY){
       // Fixed-size placeholders preserve the original wall layout while textures stream.
       const blank=cv(8,8),g=blank.getContext('2d');g.fillStyle='#d8d5cc';g.fillRect(0,0,8,8);

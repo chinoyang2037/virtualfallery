@@ -50,7 +50,9 @@ try{
  }
  requestAnimationFrame(frame);
  // Four concurrent poster requests; animations stream only near the camera.
- await Promise.all(Array.from({length:4},async()=>{while(cursor<items.length){const item=items[cursor++];await loadPoster(item);}}));
+ const fastTour=new URLSearchParams(location.search).get('autofly')==='1';
+ if(fastTour){const first=items.slice().sort((a,b)=>a.root.position.distanceToSquared(camera.position)-b.root.position.distanceToSquared(camera.position)).slice(0,6),pending=items.filter(x=>!first.includes(x));let stop=false;addEventListener('pagehide',()=>{stop=true},{once:true});await Promise.all(first.map(loadPoster));setTimeout(()=>{const worker=async()=>{while(pending.length&&!stop){pending.sort((a,b)=>Number(b.index===tour.index)-Number(a.index===tour.index)||a.root.position.distanceToSquared(camera.position)-b.root.position.distanceToSquared(camera.position));await loadPoster(pending.shift());}};for(let i=0;i<3;i++)worker().catch(console.warn);},150);}
+ else{await Promise.all(Array.from({length:4},async()=>{while(cursor<items.length){const item=items[cursor++];await loadPoster(item);}}));}
  if(!loaded)throw Error('作品影像讀取失敗，請重新整理頁面後重試。');$('enter').disabled=false;$('enter').textContent='開始蜂鳥之旅 →';$('load-status').textContent=failed?`${loaded} 件已就緒，${failed} 件封面暫時無法載入。`:'60 件作品已就緒 · 約 15 分鐘完整導覽';
  addEventListener('pagehide',()=>{for(const item of items)item.player?.destroy();});
  window.LuminousExhibition={startRandomTour,get tour(){return tour},get items(){return items},get renderer(){return renderer},get navigation(){return navigation},get manual(){return manual}};

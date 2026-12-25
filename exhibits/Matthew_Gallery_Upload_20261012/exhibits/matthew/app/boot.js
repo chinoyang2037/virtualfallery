@@ -26,5 +26,5 @@ try{
  if(seed)window.GALLERY_LAYOUT={version:1,footprint:data.layout.footprint,objects:data.layout.objects};
  window.ROTONDE_PANO=[{id:'ice',name:'冰湖暮色',hz:.47,src:asset('assets/317ed098b5f1489cdb8e.webp')}];
  window.VGTemplate={...data,plan:PLAN,asset,createSlots,project:projectUrl.href,store:createStore(data.config.id,{readonly:!!viewing}),exportBundle:(payload,cover,progress)=>exportBundle(root,{...payload,project:projectUrl.pathname.slice(root.pathname.length)},cover,progress)};
- await script('assets/code-40e095ec567a52c0.js');await script('360view/gallery360.js');await script('app/matthew-data.js');await script('app/matthew-audio.js');await script('app/matthew-reader.js');await script('app/engine-cross.js');await script('app/music-library.js');await script('app/i18n.js');
+ await script('assets/code-40e095ec567a52c0.js');await script('360view/gallery360.js');await script('app/matthew-data.js');await script('app/matthew-audio.js');await script('app/matthew-reader.js');await script('app/engine-cross.js?v=fast5');await script('app/music-library.js');await script('app/i18n.js');
 }catch(e){console.error(e);const p=document.getElementById('boot-status')||document.getElementById('load-msg');if(p)p.textContent='無法開啟：'+e.message;else document.body.textContent='無法開啟：'+e.message}

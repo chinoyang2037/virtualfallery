@@ -11,5 +11,5 @@ const hosts=(el.dataset.hosts||'aitaiwan.site,virtualgallery.online,virtualgalle
 const host=location.hostname.toLowerCase();if(host!=='localhost'&&host!=='127.0.0.1'&&!hosts.includes(host))gtag('event','unapproved_host',{observed_host:host,page_path:location.pathname,gallery_id:gallery,source_version:version,owner_id:owner});
 document.addEventListener('click',e=>{const a=e.target.closest('a[href]');if(a&&/\.html(?:[?#]|$)/i.test(a.getAttribute('href')))gtag('event','gallery_open',{gallery_target:new URL(a.href,location.href).pathname,gallery_id:gallery});});
 document.addEventListener('change',e=>{if(e.target.id==='shared-360-select')gtag('event','panorama_change',{panorama_id:e.target.value,gallery_id:gallery});});
-})();</script></head><body style="margin:0;background:#15191d;color:#fff;font-family:Arial,'Microsoft JhengHei',sans-serif"><p id="boot-status" style="padding:32px">正在載入展廳設定…</p><script type="module" src="app/boot.js"></script>
+})();</script></head><body style="margin:0;background:#15191d;color:#fff;font-family:Arial,'Microsoft JhengHei',sans-serif"><p id="boot-status" style="padding:32px">正在載入展廳設定…</p><script type="module" src="app/boot.js?v=fast5"></script>
 </body></html>

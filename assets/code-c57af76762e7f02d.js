@@ -1470,7 +1470,7 @@
         if (!others.length) return;
         need.forEach((j, i) => {
           const o = others[i % others.length];
-          j.loaded = { tex: colorTex(o.loaded.tex.image), url: o.loaded.url, aspect: o.loaded.aspect, borrowed: true };
+          j.loaded = { tex: colorTex(o.loaded.tex.image), url: o.loaded.url, aspect: o.loaded.aspect, borrowed: true, fastPreview: o.loaded.fastPreview };
           j.work = borrowMeta(j.work, o.work);
         });
         from = "前 30 幅";
@@ -7930,6 +7930,14 @@
       requestAnimationFrame(animate);
       if(window.VG360) await window.VG360.install({THREE,scene,renderer,panel:document.getElementById('hud'),windowMaterials:[...WIN_TINT.filter(m=>m.map),...SKY_TINT]});
 
+    const fastURL=new URLSearchParams(location.search).get('tourPreview');
+    let fast=null;
+    if(fastURL&&new URLSearchParams(location.search).get('autofly')==='1')try{const u=new URL(fastURL,location.href);if(u.origin===location.origin&&/\/shared\/hummingbird\/fast-previews\/[a-z0-9-]+\.json$/.test(u.pathname))fast=await (await import(new URL('../fast-art.js?v=5',u).href)).openFast();}catch(e){console.warn('快速預覽不可用',e);}
+      const texForFast=async work=>{
+        const meta=fast?.get(work.file);
+        if(meta)try{const loaded=texFromImage(await loadImage(meta[1]),work.file);loaded.aspect=meta[0];loaded.fastPreview=true;return loaded;}catch{}
+        return texFor(work);
+      };
       /* 30 張圖並行解碼，再一次掛上 */
       const jobs = [];
       let done = 0;
@@ -7943,7 +7951,7 @@
         const works = (data && data.works) || [];
         const sl = slots10(rec);
         for (let i = 0; i < works.length && i < sl.length; i++) {
-          jobs.push(texFor(works[i]).then((loaded) => {
+          jobs.push(texForFast(works[i]).then((loaded) => {
             done++;
             if (hint) setProg("progHang", { done, total });
             return { work: works[i], slot: sl[i], loaded, room: rec.id };
@@ -7952,7 +7960,12 @@
       }
       const all = await Promise.all(jobs);
       await wingFill(all);
-      all.forEach((j) => hang(j.work, j.slot, j.loaded, j.room));
+      const upgradeJobs=[];
+      all.forEach((j) => {const rec=hang(j.work,j.slot,j.loaded,j.room);if(j.loaded.fastPreview)upgradeJobs.push({rec,job:j});});
+      if(fast)fast.upgradeOnly(upgradeJobs,x=>x.rec.lookAt.distanceToSquared(camera.position),async ({rec,job})=>{
+        const loaded=job.loaded.borrowed?{...texFromImage(await loadImage(job.loaded.url),job.loaded.url),borrowed:true}:await texFor(job.work);
+        if(!loaded.placeholder)rehang(rec,loaded);
+      });
       rebuildPickTargets();
       reassignSpots(true);
       markShadow();

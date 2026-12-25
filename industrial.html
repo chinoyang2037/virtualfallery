@@ -420,17 +420,22 @@ window.GALLERY_SHARE = {"mode":"fly","light":2,"made":"1005","pano":{"id":"ice",
   const idbDel = (k) => idb("readwrite", (s) => s.delete(k));
 
   /* ---------------- three 基本 ---------------- */
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: false });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+  // On touch-device appreciation pages, prefer stable movement over retina-scale rendering.
+  const vgMobileTour = TOUCH && !!SHARE;
+  const renderer = new THREE.WebGLRenderer({ antialias: !vgMobileTour, powerPreference: "high-performance", preserveDrawingBuffer: false });
+  let vgScale = 0.85, vgSample = 0, vgFrames = 0, vgSlow = 0, vgFast = 0;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, vgMobileTour ? vgScale : 1.25));
   renderer.setSize(innerWidth, innerHeight);
   let vgQuality = 'standard';
   const vgApplyQuality = () => {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, vgQuality === 'high' ? (TOUCH ? 1.5 : 2) : 1.25));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, vgQuality === 'high' ? (TOUCH ? 1.5 : 2) : vgMobileTour ? vgScale : 1.25));
+    const shadows = !vgMobileTour || vgQuality === 'high';
+    if (renderer.shadowMap.enabled !== shadows) { renderer.shadowMap.enabled = shadows; renderer.shadowMap.needsUpdate = shadows; }
     renderer.setSize(innerWidth, innerHeight);
   };
   const vgSelect = document.createElement('select');
   vgSelect.id = 'vg-quality'; vgSelect.setAttribute('aria-label', '渲染畫質');
-  vgSelect.innerHTML = '<option value="standard">標準畫質（較順暢）</option><option value="high">高畫質</option>';
+  vgSelect.innerHTML = '<option value="standard">流暢優先（自動畫質）</option><option value="high">高畫質</option>';
   vgSelect.style.cssText = 'width:100%;padding:8px;margin:4px 0 10px;background:#252525;color:#fff;border:1px solid #777;border-radius:4px;';
   vgSelect.addEventListener('change', () => { vgQuality = vgSelect.value; vgApplyQuality(); });
   vgSelect.addEventListener('keydown', e => e.stopPropagation());
@@ -439,14 +444,14 @@ window.GALLERY_SHARE = {"mode":"fly","light":2,"made":"1005","pano":{"id":"ice",
   vgApplyQuality();
 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !vgMobileTour;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   document.body.prepend(renderer.domElement);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 400);
   camera.rotation.order = "YXZ";
-  const ANISO = Math.min(TOUCH ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
+  const ANISO = Math.min(vgMobileTour ? 2 : TOUCH ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
 
   /* ---------------- 程式貼圖 ---------------- */
   function cv(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
@@ -1192,7 +1197,7 @@ window.GALLERY_SHARE = {"mode":"fly","light":2,"made":"1005","pano":{"id":"ice",
     if (a.blobUrl && a.blobUrl !== blobUrl) URL.revokeObjectURL(a.blobUrl);
     a.placeholder = false; a.blob = null;
     a.blobUrl = blobUrl || null;
-    if(same){a.mat.map=a.tex;a.mat.emissiveMap=a.tex;a.mat.needsUpdate=true;}else buildArt(a);
+    if(same){a.mat.map=a.tex;a.mat.emissiveMap=a.tex;}else buildArt(a);
     return true;
   }
   async function loadArtworks(msg) {
@@ -1680,7 +1685,7 @@ window.GALLERY_SHARE = {"mode":"fly","light":2,"made":"1005","pano":{"id":"ice",
   const SNOW_NAME = ["關", "小雪", "大雪"];
   const streetBase = new THREE.Color(), snowWhite = new THREE.Color(0xe8edf2);
   function buildSnow() {
-    const N = TOUCH ? 7000 : 15000, TOP=26;
+    const N = vgMobileTour ? 2400 : TOUCH ? 7000 : 15000, TOP=26;
     // Match the enlarged rectangular building, including drift and billboard clearance.
     const halfX=22.5,halfZ=23.3,roof=9.85;
     const pos=new Float32Array(N*3),seed=new Float32Array(N*4);
@@ -2425,19 +2430,39 @@ window.GALLERY_SHARE = {"mode":"fly","light":2,"made":"1005","pano":{"id":"ice",
   function planDome() {
     return [{pts:indPath(camera.position,new V3(.9,6.7,-1.2)),follow:true,look:new V3(0,8.6,-1.2),speed:2.5,hold:2.6}];
   }
+  function smoothFlyPath(pts){
+    if(pts.length<3)return pts;
+    const out=[pts[0]];
+    for(let i=1;i<pts.length-1;i++){
+      const a=pts[i-1],b=pts[i],c=pts[i+1];
+      const before=a.distanceTo(b),after=b.distanceTo(c),r=Math.min(.85,before*.22,after*.22);
+      if(r<.03){out.push(b);continue;}
+      const enter=b.clone().lerp(a,r/before),leave=b.clone().lerp(c,r/after);
+      const arc=[enter];
+      for(let j=1;j<=8;j++){
+        const t=j/8;
+        arc.push(enter.clone().lerp(b,t).lerp(b.clone().lerp(leave,t),t));
+      }
+      const full=[out[out.length-1],...arc,c];
+      // Preserve the existing validated path if rounding would cut an obstacle.
+      if(full.every((q,j)=>!j||indClear(full[j-1],q)))out.push(...arc);else out.push(b);
+    }
+    out.push(pts[pts.length-1]);
+    return out;
+  }
   function flySeg(step) {
-    const curve = indCurve(step.pts);
+    const curve = indCurve(smoothFlyPath(step.pts));
     const L = curve.getLength();
     camera.getWorldDirection(dTmp);
     FLY.seg = { curve, L, t: 0, dur: step.dur || Math.max(1.6, Math.min(14, 1.2 + L / step.speed)), step, look0: camera.position.clone().addScaledVector(dTmp, 3) };
     if (!step.keepCap) caption(null);
   }
   const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const lookTmp = new V3(), aheadTmp = new V3();
+  const lookTmp = new V3(), aheadTmp = new V3(), flightPosTmp = new V3();
   function segTick(dt) {
     const g = FLY.seg, st = g.step;
     g.t = Math.min(1, g.t + dt / g.dur);
-    const u = 0.5 - Math.cos(Math.PI * g.t) / 2, p = g.curve.getPointAt(u), w = Math.sin(Math.PI * g.t) * (st.follow ? 1 : 0.4);   // 正弦緩入緩出，較優雅
+    const u = 0.5 - Math.cos(Math.PI * g.t) / 2, p = g.curve.getPointAt(u,flightPosTmp), w = Math.sin(Math.PI * g.t) * (st.follow ? 1 : 0.4);   // 正弦緩入緩出，較優雅
     camera.position.set(p.x + Math.sin(FLY.t * 1.9) * 0.05 * w, p.y + Math.sin(FLY.t * 2.3) * 0.06 * w, p.z + Math.cos(FLY.t * 1.6) * 0.05 * w);
     if (st.follow) {                                                                    // 看前方 → 快到時轉頭看目標
       g.curve.getPointAt(Math.min(1, u + 0.12), aheadTmp);
@@ -3980,22 +4005,45 @@ window.GALLERY_SHARE = {"mode":"fly","light":2,"made":"1005","pano":{"id":"ice",
     ["b-2f","b-ride"].forEach(id=>{ const el=$(id); if(el) el.style.display="none"; });
   }
   const clock = new THREE.Clock();
+  let vgUiElapsed=0,vgLightElapsed=0;
+  function vgTune(raw){
+    if(!vgMobileTour||vgQuality!=='standard'||document.hidden||raw<=0||raw>.5){vgSample=vgFrames=vgSlow=vgFast=0;return;}
+    vgSample+=raw;vgFrames++;
+    if(vgSample<2)return;
+    const fps=vgFrames/vgSample;
+    vgSample=vgFrames=0;
+    if(fps<27){vgSlow++;vgFast=0;}
+    else if(fps>47){vgFast++;vgSlow=0;}
+    else vgSlow=vgFast=0;
+    let next=vgScale;
+    if(vgSlow>=2){next=Math.max(.65,Math.round((vgScale-.10)*100)/100);vgSlow=0;}
+    else if(vgFast>=4){next=Math.min(1,Math.round((vgScale+.05)*100)/100);vgFast=0;}
+    if(next!==vgScale){vgScale=next;vgApplyQuality();}
+  }
   function loop() {
     requestAnimationFrame(loop);
-    const dt = Math.min(0.05, clock.getDelta());
+    const raw = clock.getDelta();
+    vgTune(raw);
+    const dt = Math.min(0.05, raw);
+    const autoDt = Math.min(.10, raw);
     skylightTick(dt);
     fanTick(dt);
     if (PLAN.open) {}
     else if (mover) moverTick(dt);
     else if (TOUR.on) tourTick(dt);
-    else if (FLY.on) flyTick(dt);
+    else if (FLY.on) flyTick(FLY.manual>0 ? dt : autoDt);
     else if (RIDE.on && exploring && !editing) rideTick(dt);
     else if (PUP.held && exploring && !editing) heldTick(dt);
     else if (PUP.on && AUTO.on && exploring && !editing) autoTick(dt);
     else if (exploring && !editing) movePlayer(dt);
     else if (!exploring) { yaw += dt * 0.05; camera.position.set(0, 1.9, 10.5); camera.rotation.set(0.32, yaw, 0); }
-    aimTick(dt); uiTick(); pupTick(dt); snowTick(dt); artLightTick(dt);
-    floorLabel();
+    aimTick(dt); pupTick(dt); snowTick(dt);
+    // Update non-camera UI and illumination less often, preserving elapsed time.
+    if(vgMobileTour && vgQuality==='standard'){
+      vgUiElapsed+=raw;vgLightElapsed+=dt;
+      if(vgUiElapsed>=.1){uiTick();floorLabel();vgUiElapsed=0;}
+      if(vgLightElapsed>=1/30){artLightTick(Math.min(.10,vgLightElapsed));vgLightElapsed=0;}
+    }else{uiTick();floorLabel();artLightTick(dt);vgUiElapsed=vgLightElapsed=0;}
     renderer.render(scene, camera);
   }
   (async function start() {

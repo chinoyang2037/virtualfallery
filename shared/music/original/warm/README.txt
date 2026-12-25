@@ -1,0 +1,1 @@
+Warm bass mixes of the five original coastal instrumentals. Same musical compositions, mellow lower-register leads, reduced percussion, reinforced bass, softened high frequencies. All tones synthesized; no third-party songs, recordings, samples or transcribed melodies. Older versions retained but not used by automatic tour.

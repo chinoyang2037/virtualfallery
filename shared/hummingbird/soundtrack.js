@@ -2,11 +2,11 @@
    Original synthesized pieces only; no legacy MP3 catalog tracks are used here. */
 (function(g){'use strict';
 const tracks=[
- {title:'海岸微風',subtitle:'溫柔尼龍吉他',file:'shared/music/original/coastal-breeze.mp3'},
- {title:'海邊咖啡館',subtitle:'輕柔爵士鋼琴',file:'shared/music/original/cafe-by-the-sea.mp3'},
- {title:'夕陽露臺',subtitle:'柔和長笛',file:'shared/music/original/sunset-terrace.mp3'},
- {title:'棕櫚樹影',subtitle:'輕巧巴薩諾瓦吉他',file:'shared/music/original/palm-shadows.mp3'},
- {title:'月光散步',subtitle:'慢調爵士鋼琴',file:'shared/music/original/moonlit-promenade.mp3'}
+ {title:'海岸微風',subtitle:'暖厚低音・柔和吉他',file:'shared/music/original/warm/coastal-breeze.mp3'},
+ {title:'海邊咖啡館',subtitle:'暖厚低音・柔和鋼琴',file:'shared/music/original/warm/cafe-by-the-sea.mp3'},
+ {title:'夕陽露臺',subtitle:'暖厚低音・低音長笛',file:'shared/music/original/warm/sunset-terrace.mp3'},
+ {title:'棕櫚樹影',subtitle:'暖厚低音・巴薩諾瓦',file:'shared/music/original/warm/palm-shadows.mp3'},
+ {title:'月光散步',subtitle:'暖厚低音・爵士鋼琴',file:'shared/music/original/warm/moonlit-promenade.mp3'}
 ];
 function storage(k,v){try{if(v!==undefined)localStorage.setItem(k,v);else return localStorage.getItem(k)}catch{}}
 class TourSoundtrack{

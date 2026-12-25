@@ -1,0 +1,14 @@
+/* Activated only by the autoplay entry's query flag. Normal gallery pages are unchanged. */
+(function(){'use strict';const params=new URLSearchParams(location.search);if(params.get('autofly')!=='1'||window.HummingbirdEntry)return;const token=params.get('tourToken')||'';let stopped=false,started=false,timer=null,starting=false;const born=performance.now();
+const send=(type,extra={})=>{if(parent!==window)parent.postMessage({channel:'hummingbird-tour',token,type,...extra},location.origin);};
+const style=document.createElement('style');style.textContent='#cover,#blocker,#intro{visibility:hidden!important;pointer-events:none!important}#gallery-home-link{display:none!important}#hud.chrome-off #shared-360-control{display:none!important}';document.head.append(style);
+window.GalleryAutoStart={status:'started',elapsed:6000};
+function fail(message){if(stopped)return;stopped=true;started=false;clearInterval(timer);send('failed',{error:message});}
+function dispose(){stopped=true;clearInterval(timer);try{window.__ROT?.stopFly?.(true);window.__ROT?.MUS?.audio?.pause?.();window.VGSharedNativeMusic?.pause?.();window.MatthewMusic?.pause?.();}catch{}for(const el of document.querySelectorAll('audio,video')){try{el.pause();}catch{}}try{const ctx=window.__ROT?.MUS?.ctx;if(ctx&&ctx.state!=='closed')ctx.close()?.catch(()=>{});}catch{}try{window.dispatchEvent(new Event('pagehide'));}catch{}for(const c of document.querySelectorAll('canvas'))try{const gl=c.getContext('webgl2')||c.getContext('webgl');gl?.getExtension('WEBGL_lose_context')?.loseContext();}catch{}}
+window.HummingbirdEntry={dispose,get started(){return started}};
+document.addEventListener('webglcontextlost',()=>fail('3D畫面已中斷'),true);
+addEventListener('error',e=>{if(e.message&&/WebGL|context|展廳|載入|讀取|THREE/i.test(e.message))fail(e.message);});
+function tick(){if(stopped||started||starting)return;const text=['error-text','load-msg','boot-status'].map(id=>document.getElementById(id)?.textContent||'').join(' '),loader=document.querySelector('#loader .hint')?.textContent||'';if(/無法啟動|啟動失敗|無法開啟|Error creating WebGL|WebGL context/i.test(text+' '+loader)){fail((text+' '+loader).trim());return;}if(performance.now()-born>45000){fail('展廳載入逾時，暫時跳過');return;}const a=window.HummingbirdCore?.adapter(window);if(!a)return;starting=true;window.__galleryAutoStarting=true;try{window.HummingbirdCore.collapsePanels?.(window);a.start();window.HummingbirdCore.collapsePanels?.(window);if(!a.started())throw Error('蜂鳥模式未啟動');started=true;clearInterval(timer);send('started',{kind:a.kind,title:document.title});}catch(e){fail(e.message);}finally{window.__galleryAutoStarting=false;starting=false;}}
+function begin(){timer=setInterval(tick,150);tick();send('loading');}
+if(!window.HummingbirdCore){const s=document.createElement('script');s.src=new URL('core.js',document.currentScript.src).href+'?v=2';s.onload=begin;s.onerror=()=>fail('蜂鳥啟動模組讀取失敗');document.head.append(s);}else begin();
+})();

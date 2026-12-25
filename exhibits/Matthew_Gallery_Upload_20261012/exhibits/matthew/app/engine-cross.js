@@ -1245,6 +1245,7 @@
   }
   function fadeTo(v, sec) { const g = MUS.master.gain, t = MUS.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(v, t + sec); }
   async function musPlay(id) {
+    if(new URLSearchParams(location.search).get("autofly")==="1")return; // Parent tour plays only original music.
     const token = ++MUS.sw, ctx = ensureCtx();
     if (!ctx) { toast("這個瀏覽器不支援音效"); return; }
     MUS.unlocked = true;

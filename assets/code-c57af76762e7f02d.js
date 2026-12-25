@@ -5116,7 +5116,7 @@
     }
     const MUSIC_STYLES = ["free", "french", "bossa", "carmen", "opera", "ocean"];
     const musicNorm = (m) => (m === "ambient" ? "free" : m);   /* 舊版設定相容 */
-    function musicWant() { return MUSIC_STYLES.includes(MUSIC.mode) || (MUSIC.mode === "file" && !!MUSIC.src); }
+    function musicWant() { if(new URLSearchParams(location.search).get("autofly")==="1")return false; return MUSIC_STYLES.includes(MUSIC.mode) || (MUSIC.mode === "file" && !!MUSIC.src); }
     function musicRunning() { return !!(MUSIC.ctx && MUSIC.ctx.state === "running"); }
     function musicEnsure() {
       if (MUSIC.ctx) return MUSIC.ctx;
@@ -5216,6 +5216,7 @@
       setMusicMode("file");
     }
     async function musicInit() {
+      if(new URLSearchParams(location.search).get("autofly")==="1"){MUSIC.mode="off";musicUI();return;}
       let saved = null;
       try { saved = JSON.parse(lsGet(MUSIC_KEY) || "null"); } catch {}
       const emb = window.GALLERY_MUSIC || null;

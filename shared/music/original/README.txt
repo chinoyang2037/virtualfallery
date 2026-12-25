@@ -1,0 +1,2 @@
+Contour Gallery original tour soundtrack
+Winter Bells and Sunlit Bossa: original synthesized instrumental music made for this project. No third-party recordings, external samples, or existing melodies were used. Each track lasts approximately 100 seconds. No guarantee is made about automated content-matching claims. The public automatic tour uses only these two tracks; existing manually selected music files remain unchanged.

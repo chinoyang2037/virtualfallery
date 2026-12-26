@@ -182,5 +182,20 @@
       "opto": 60,
       "total": 60
     }
+  },
+  {
+    "id": "sky-passage",
+    "name": "Sky Passage｜星空穿越展廳｜162 幅原畫＋180 件光電展位",
+    "href": "sky-passage.html",
+    "cover": "assets/sky-passage-cover.jpg",
+    "added": false,
+    "hostedExhibition": true,
+    "galleryOriginalName": "Sky Passage｜星空穿越展廳",
+    "galleryBaseName": "Sky Passage｜星空穿越展廳",
+    "artworkCounts": {
+      "original": 162,
+      "opto": 180,
+      "total": 342
+    }
   }
 ]

@@ -6074,6 +6074,25 @@
       HB.phase = "drift";
       flySetState("蜂鳥飛往「" + (art.title || "") + "」");
     }
+/* Lightweight 3D weather: particles obey a per-flake lower altitude. */
+function winterPoints(T,scene,options={}){
+ const count=options.count||1200,span=options.span||100,top=options.top??85,bottom=options.bottom??0,minY=options.minY||(()=>bottom);
+ const points=[],floors=[],seeds=[];let seed=options.seed||197;
+ const r=()=>((seed=seed*16807%2147483647)-1)/2147483646;
+ for(let i=0;i<count;i++){const x=(r()-.5)*span,z=(r()-.5)*span,low=minY(x,z);points.push(x,low+r()*(top-low),z);floors.push(low);seeds.push(r());}
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(points,3));geo.setAttribute('snowFloor',new T.Float32BufferAttribute(floors,1));geo.setAttribute('snowSeed',new T.Float32BufferAttribute(seeds,1));
+ const mat=new T.ShaderMaterial({uniforms:{time:{value:0},top:{value:top},size:{value:options.size||95},opacity:{value:options.opacity||.78}},transparent:true,depthWrite:false,
+ vertexShader:'attribute float snowFloor,snowSeed;uniform float time,top,size;varying float a;void main(){vec3 p=position;float span=max(.1,top-snowFloor);p.y=snowFloor+mod(position.y-snowFloor-time*(1.4+snowSeed*1.4),span);p.x+=sin(time*.55+snowSeed*50.)*.6;p.z+=cos(time*.42+snowSeed*60.)*.5;vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(size*(.65+snowSeed*.55)/max(.1,-mv.z),1.,8.);a=.5+snowSeed*.5;}',
+ fragmentShader:'uniform float opacity;varying float a;void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;gl_FragColor=vec4(.87,.93,1.,opacity*a*(1.-smoothstep(.18,.5,d)));}'});
+ const snow=new T.Points(geo,mat);snow.frustumCulled=false;snow.name='Heavy snow・outside protected spaces';scene.add(snow);
+ return {snow,mat,tick(dt){mat.uniforms.time.value+=Math.max(0,Math.min(.1,dt))},set active(v){snow.visible=!!v},dispose(){scene.remove(snow);geo.dispose();mat.dispose()}};
+}
+
+    let hbWinter=null;
+    function hbWinterDefault(){setLightMode(3);if(!hbWinter&&scene){const radius=Math.max(...LAYOUT.map(r=>Math.max(Math.abs(r.cx)+r.w/2,Math.abs(r.cz)+r.d/2)),40)+20;
+       hbWinter=winterPoints(THREE,scene,{count:1700,span:radius*2,top:31,size:110,bottom:0,minY:(x,z)=>LAYOUT.reduce((m,r)=>Math.abs(x-r.cx)<=r.w/2+1&&Math.abs(z-r.cz)<=r.d/2+1?Math.max(m,r.h+1.2):m,0)});}
+       if(hbWinter)hbWinter.active=true;
+    }
     function hbStart() {
       if (HB.on) return;
       if (!artworks.length) { toast("展廳還在掛畫，請稍候。", true); return; }
@@ -6086,6 +6105,7 @@
       if (document.pointerLockElement) document.exitPointerLock();
       move = { f: 0, b: 0, l: 0, r: 0, run: 0 };
       wheelBoost = 0;
+      hbWinterDefault();
       HB.on = true;
       HB.pos = hbClamp(camera.position.clone());
       HB.vel = new THREE.Vector3(0, 0.3, 0);
@@ -7850,6 +7870,7 @@
       trailTick(step);
       hoverTick(step);
       pupTick(blocked ? 0 : step);
+      if(hbWinter)hbWinter.tick(step);
       camBend();
       renderer.render(scene, camera);
       camUnbend();

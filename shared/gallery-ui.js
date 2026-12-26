@@ -135,7 +135,7 @@ new MutationObserver(records=>{if(records.some(r=>r.type==='childList'))mount()}
  const visible=node=>!!node&&!node.hidden&&!node.classList.contains('hide')&&getComputedStyle(node).display!=='none'&&getComputedStyle(node).visibility!=='hidden';
  function adapter(){
   const r=window.__ROT;
-  if(r?.startFly&&r.FLY)return {cover:el('cover'),ready:()=>r.artworks?.length>0&&r.artworks.every(a=>a.center),start:()=>{r.FLY.order='random';r.FLY.bag=[];r.FLY.hist=[];r.FLY.last=-1;const b=el('b-flyord');if(b)b.textContent=(window.GalleryLanguage?.current==='en'?window.GalleryLanguage.translate('蜂鳥順序：隨機'):'蜂鳥順序：隨機');r.startFly();}};
+  if(r?.startFly&&r.FLY)return {cover:el('cover'),ready:()=>r.artworks?.length>0&&r.artworks.every(a=>a.center),start:()=>{window.GalleryWinterDefaults?.apply();r.FLY.order='random';r.FLY.bag=[];r.FLY.hist=[];r.FLY.last=-1;const b=el('b-flyord');if(b)b.textContent=(window.GalleryLanguage?.current==='en'?window.GalleryLanguage.translate('蜂鳥順序：隨機'):'蜂鳥順序：隨機');r.startFly();}};
   const l=window.LuminousExhibition;if(l?.startRandomTour)return {cover:el('intro'),ready:()=>!el('enter')?.disabled,start:()=>l.startRandomTour()};
   const p=window.GalleryIPadFlight;if(p)return {cover:el('blocker'),ready:()=>p.ready,start:()=>p.start()};
  }
@@ -180,4 +180,12 @@ new MutationObserver(records=>{if(records.some(r=>r.type==='childList'))mount()}
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
  new MutationObserver(mount).observe(document.documentElement,{childList:true,subtree:true});
+})();
+
+/* Night and heavy snow are the default whenever a native hummingbird flight starts. */
+(function(){'use strict';if(window.GalleryWinterDefaults)return;let active=false,applied=false;
+ function apply(){const r=window.__ROT;if(r?.setMode&&r?.setSnow){r.setMode(2);r.setSnow(2,true);applied=true;return true}return false;}
+ window.GalleryWinterDefaults={apply};
+ const timer=setInterval(()=>{const r=window.__ROT,on=!!r?.FLY?.on;if(on&&!active&&!applied)apply();if(!on&&active)applied=false;active=on;},150);
+ addEventListener('pagehide',()=>clearInterval(timer),{once:true});
 })();

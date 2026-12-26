@@ -7,6 +7,22 @@ try{
  const response=await fetch('pool/electronic/hexwall-60/catalog.json');if(!response.ok)throw Error('作品清單讀取失敗，請重新整理。');const catalog=await response.json(),works=window.LUMINOUS_RANDOM_WORKS||catalog.artworks.slice(0,60);if(!Array.isArray(works)||works.length!==60)throw Error('展覽的 60 件作品清單不完整。');
  renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=T.SRGBColorSpace;$('stage').append(renderer.domElement);renderer.domElement.setAttribute('aria-label','光之星群：星空中的 60 件旋轉光學藝術');
  scene=new T.Scene();scene.background=new T.Color(0x070d1c);camera=new T.PerspectiveCamera(viewFov(),innerWidth/innerHeight,.05,500);tour=new F.Tour(60);navigation=new F.Navigation();camera.position.fromArray(tour.pose.position);camera.lookAt(...tour.pose.look);
+
+/* Lightweight 3D weather: particles obey a per-flake lower altitude. */
+function winterPoints(T,scene,options={}){
+ const count=options.count||1200,span=options.span||100,top=options.top??85,bottom=options.bottom??0,minY=options.minY||(()=>bottom);
+ const points=[],floors=[],seeds=[];let seed=options.seed||197;
+ const r=()=>((seed=seed*16807%2147483647)-1)/2147483646;
+ for(let i=0;i<count;i++){const x=(r()-.5)*span,z=(r()-.5)*span,low=minY(x,z);points.push(x,low+r()*(top-low),z);floors.push(low);seeds.push(r());}
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(points,3));geo.setAttribute('snowFloor',new T.Float32BufferAttribute(floors,1));geo.setAttribute('snowSeed',new T.Float32BufferAttribute(seeds,1));
+ const mat=new T.ShaderMaterial({uniforms:{time:{value:0},top:{value:top},size:{value:options.size||95},opacity:{value:options.opacity||.78}},transparent:true,depthWrite:false,
+ vertexShader:'attribute float snowFloor,snowSeed;uniform float time,top,size;varying float a;void main(){vec3 p=position;float span=max(.1,top-snowFloor);p.y=snowFloor+mod(position.y-snowFloor-time*(1.4+snowSeed*1.4),span);p.x+=sin(time*.55+snowSeed*50.)*.6;p.z+=cos(time*.42+snowSeed*60.)*.5;vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;gl_PointSize=clamp(size*(.65+snowSeed*.55)/max(.1,-mv.z),1.,8.);a=.5+snowSeed*.5;}',
+ fragmentShader:'uniform float opacity;varying float a;void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;gl_FragColor=vec4(.87,.93,1.,opacity*a*(1.-smoothstep(.18,.5,d)));}'});
+ const snow=new T.Points(geo,mat);snow.frustumCulled=false;snow.name='Heavy snow・outside protected spaces';scene.add(snow);
+ return {snow,mat,tick(dt){mat.uniforms.time.value+=Math.max(0,Math.min(.1,dt))},set active(v){snow.visible=!!v},dispose(){scene.remove(snow);geo.dispose();mat.dispose()}};
+}
+
+ const heavySnow=winterPoints(T,scene,{count:matchMedia('(pointer:coarse)').matches?900:1600,span:92,bottom:-40,top:40,size:100});
  const loader=new T.TextureLoader();let panoramaReady=false;loader.load('360view/pano-a9eb7526ce85.webp',texture=>{texture.colorSpace=T.SRGBColorSpace;const sky=new T.Mesh(new T.SphereGeometry(200,64,32),new T.MeshBasicMaterial({map:texture,side:T.BackSide,depthWrite:false,depthTest:false,toneMapped:false}));sky.renderOrder=-10;sky.name='Lofoten starry panorama';scene.add(sky);panoramaReady=true;},undefined,()=>{$('load-status').textContent='山景暫時無法載入；仍可進入星空展覽。';});
  const stars=new T.BufferGeometry(),xyz=[];let seed=127;const random=()=>((seed=seed*16807%2147483647)-1)/2147483646;for(let i=0;i<900;i++){const a=random()*Math.PI*2,y=random()*2-1,r=Math.sqrt(1-y*y);xyz.push(Math.sin(a)*r*170,y*170,Math.cos(a)*r*170);}stars.setAttribute('position',new T.Float32BufferAttribute(xyz,3));const points=new T.Points(stars,new T.PointsMaterial({color:0xe7efff,size:.15,depthWrite:false}));points.renderOrder=-9;scene.add(points);
  const glowCanvas=document.createElement('canvas');glowCanvas.width=glowCanvas.height=128;const gc=glowCanvas.getContext('2d'),gradient=gc.createRadialGradient(64,64,0,64,64,64);gradient.addColorStop(0,'rgba(112,190,255,.55)');gradient.addColorStop(.45,'rgba(85,161,255,.20)');gradient.addColorStop(1,'rgba(80,150,255,0)');gc.fillStyle=gradient;gc.fillRect(0,0,128,128);const haloTexture=new T.CanvasTexture(glowCanvas);
@@ -46,7 +62,7 @@ try{
   const close=entered?items.map(item=>({item,d:camera.position.distanceTo(item.root.position),front:delta.copy(item.root.position).sub(camera.position).normalize().dot(direction)})).filter(x=>x.d<12&&x.front>.1).sort((a,b)=>(a.item.index===tour.index?-1:b.item.index===tour.index?1:a.d-b.d)).slice(0,3):[];const active=new Set(close.map(x=>x.item));
   for(const item of items){if(active.has(item)){item.lastSeen=now;if(!item.player&&!item.failed){item.player=new A.Player('pool/electronic/hexwall-60/'+item.work.animation,image=>paint(item,image),()=>{item.failed=true;item.player?.destroy();item.player=null;if(item.cover)paint(item,item.cover);$('phase-label').textContent='部分動畫暫時無法載入，顯示作品封面';});item.player.ready.then(()=>{if(item.player)item.player.epoch=animationClock;});}if((manual||!tour.paused)&&item.player){item.player.tick(animationClock);item.pivot.rotation.z=A.angleAtFrame(item.work,Math.max(0,item.player.last));}}
    else if(item.player&&now-item.lastSeen>1500){item.player.destroy();item.player=null;item.pivot.rotation.z=0;if(item.cover)paint(item,item.cover);}}
-  if(entered)sync();renderer.render(scene,camera);
+  if(entered){sync();heavySnow.tick(dt)}renderer.render(scene,camera);
  }
  requestAnimationFrame(frame);
  // Four concurrent poster requests; animations stream only near the camera.
